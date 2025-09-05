@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Spring Chat App</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/stompjs/lib/stomp.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .chat-container {
+            max-height: 80vh;
+        }
+        #messages {
+            height: calc(100% - 100px); /* Adjust based on input/header height */
+            overflow-y: auto;
+            scroll-behavior: smooth;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 flex items-center justify-center min-h-screen p-4">
+
+<!-- Main Application Container -->
+<div id="app" class="w-full max-w-lg bg-white dark:bg-gray-800 rounded-xl shadow-2xl overflow-hidden flex flex-col transition-all duration-300">
+
+    <!-- Lobby View -->
+    <div id="lobby-view" class="p-6">
+        <h1 class="text-3xl font-bold text-center text-gray-800 dark:text-gray-100 mb-6">Chat Rooms</h1>
+        <div class="space-y-4">
+            <input type="text" id="username-input" placeholder="Enter your username..." class="w-full p-3 rounded-lg border border-gray-300 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition duration-200">
+
+            <div class="flex items-center space-x-2">
+                <input type="text" id="new-room-input" placeholder="Create a new room..." class="flex-grow p-3 rounded-lg border border-gray-300 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition duration-200">
+                <button onclick="createRoom()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-4 rounded-lg transition duration-200">Create</button>
+            </div>
+        </div>
+
+        <div class="mt-6">
+            <h2 class="text-xl font-semibold text-gray-700 dark:text-gray-200 mb-4">Available Rooms</h2>
+            <div id="rooms-list" class="space-y-2 max-h-64 overflow-y-auto">
+                <!-- Rooms will be injected here by JavaScript -->
+            </div>
+            <div id="loading-indicator" class="text-center text-gray-500 mt-4 hidden">
+                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-900 mx-auto"></div>
+                Loading rooms...
+            </div>
+        </div>
+    </div>
+
+    <!-- Chat View (Initially hidden) -->
+    <div id="chat-view" class="hidden h-full flex flex-col p-4">
+        <div class="flex items-center justify-between mb-4">
+            <button onclick="leaveRoom()" class="text-gray-600 dark:text-gray-400 hover:text-red-500 transition-colors duration-200">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
+                </svg>
+            </button>
+            <h2 id="room-title" class="text-xl font-semibold text-gray-800 dark:text-gray-100"></h2>
+            <div class="w-6"></div>
+        </div>
+
+        <!-- Message history container -->
+        <div id="messages" class="flex-grow space-y-4 p-4 bg-gray-50 dark:bg-gray-700 rounded-lg shadow-inner mb-4">
+            <!-- Messages will be injected here -->
+        </div>
+
+        <!-- Message input field -->
+        <div class="flex items-center space-x-2">
+            <input type="text" id="message-input" placeholder="Type a message..." class="flex-grow p-3 rounded-lg border border-gray-300 dark:bg-gray-700 dark:text-gray-100 dark:border-gray-600 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition duration-200">
+            <button onclick="sendMessage()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-200">Send</button>
+        </div>
+    </div>
+
+    <!-- Custom Alert/Modal -->
+    <div id="alert-modal" class="fixed inset-0 bg-gray-900 bg-opacity-50 flex items-center justify-center hidden">
+        <div class="bg-white dark:bg-gray-800 p-6 rounded-lg shadow-xl text-center">
+            <p id="alert-message" class="text-gray-800 dark:text-gray-100 mb-4"></p>
+            <button onclick="closeModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 px-4 rounded-lg">OK</button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // Constants and state variables
+    // IMPORTANT: The "Failed to fetch" error is likely a CORS issue.
+    // The browser is blocking requests from this frontend (running on a different origin)
+    // to your backend server. To fix this, you must add a CORS configuration
+    // to your Spring Boot application to allow requests from the frontend's origin.
+    const BASE_URL = 'http://localhost:8080';
+    let stompClient = null;
+    let currentRoomId = null;
+    let username = 'Anonymous';
+
+    // DOM elements
+    const appContainer = document.getElementById('app');
+    const lobbyView = document.getElementById('lobby-view');
+    const chatView = document.getElementById('chat-view');
+    const roomsList = document.getElementById('rooms-list');
+    const messagesContainer = document.getElementById('messages');
+    const usernameInput = document.getElementById('username-input');
+    const newRoomInput = document.getElementById('new-room-input');
+    const messageInput = document.getElementById('message-input');
+    const roomTitle = document.getElementById('room-title');
+    const loadingIndicator = document.getElementById('loading-indicator');
+    const alertModal = document.getElementById('alert-modal');
+    const alertMessage = document.getElementById('alert-message');
+
+    // --- Modal Functions ---
+    function showModal(message) {
+        alertMessage.textContent = message;
+        alertModal.classList.remove('hidden');
+    }
+
+    function closeModal() {
+        alertModal.classList.add('hidden');
+    }
+
+    // --- API and WebSocket Functions ---
+
+    // Fetch and display all chat rooms from the REST API
+    async function fetchRooms() {
+        loadingIndicator.classList.remove('hidden');
+        try {
+            const response = await fetch(`${BASE_URL}/api/rooms`);
+            if (!response.ok) throw new Error('Failed to fetch rooms.');
+            const rooms = await response.json();
+
+            roomsList.innerHTML = ''; // Clear existing rooms
+            if (rooms.length === 0) {
+                roomsList.innerHTML = `<p class="text-gray-500 dark:text-gray-400 text-center">No rooms available. Create one!</p>`;
+            } else {
+                rooms.forEach(room => {
+                    const roomElement = document.createElement('div');
+                    roomElement.className = 'flex items-center justify-between p-3 bg-gray-200 dark:bg-gray-700 rounded-lg cursor-pointer hover:bg-indigo-100 dark:hover:bg-indigo-600 transition-colors duration-200';
+                    // FIXED: Changed 'room.name' to 'room.roomId'
+                    roomElement.innerHTML = `
+                        <span class="font-medium text-gray-800 dark:text-gray-100">${room.roomId}</span>
+                        <button class="bg-indigo-500 hover:bg-indigo-600 text-white text-sm font-semibold py-1 px-3 rounded-lg" onclick="joinRoom('${room.roomId}')">Join</button>
+                    `;
+                    roomsList.appendChild(roomElement);
+                });
+            }
+        } catch (error) {
+            console.error("Error fetching rooms:", error);
+            showModal('Could not connect to the server. This is likely a CORS issue. Please ensure your backend has CORS configured to allow requests from this origin.');
+        } finally {
+            loadingIndicator.classList.add('hidden');
+        }
+    }
+
+    // Create a new room via the REST API
+    async function createRoom() {
+        const roomName = newRoomInput.value.trim();
+        if (!roomName) {
+            showModal('Please enter a room name.');
+            return;
+        }
+
+        // Backend validation check from RoomRequest.java
+        const roomPattern = /^[A-Za-z0-9_-]{2,100}$/;
+        if (!roomPattern.test(roomName)) {
+            showModal('Room name must be 2-100 characters and contain only letters, numbers, hyphens, or underscores.');
+            return;
+        }
+
+        try {
+            // Updated to send 'roomId' instead of 'name' to match the backend DTO
+            const response = await fetch(`${BASE_URL}/api/rooms`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ roomId: roomName })
+            });
+            if (!response.ok) throw new Error('Failed to create room.');
+
+            newRoomInput.value = '';
+            await fetchRooms(); // Refresh the room list after creation
+            showModal(`Room "${roomName}" created successfully!`);
+        } catch (error) {
+            console.error("Error creating room:", error);
+            showModal('Failed to create the room. Please try again.');
+        }
+    }
+
+    // Fetch historical messages for a room via the REST API
+    async function getChatHistory() {
+        if (!currentRoomId) return;
+        try {
+            const response = await fetch(`${BASE_URL}/api/messages/${currentRoomId}?size=50&sort=timestamp,asc`);
+            if (!response.ok) throw new Error('Failed to fetch chat history.');
+            const page = await response.json();
+
+            messagesContainer.innerHTML = ''; // Clear old messages
+            page.content.forEach(message => displayMessage(message.sender, message.content));
+        } catch (error) {
+            console.error("Error fetching history:", error);
+            showModal('Failed to load chat history.');
+        }
+    }
+
+    // Connect to WebSocket and join a specific room
+    function joinRoom(roomId) {
+        username = usernameInput.value.trim() || 'Anonymous';
+        if (!username) {
+            showModal('Please enter your username.');
+            return;
+        }
+
+        currentRoomId = roomId;
+        roomTitle.textContent = `Room: ${roomId}`;
+
+        // Switch views
+        lobbyView.classList.add('hidden');
+        chatView.classList.remove('hidden');
+
+        // Fetch history before connecting to WS
+        getChatHistory();
+
+        // Connect to WebSocket
+        const socket = new WebSocket(`${BASE_URL}/chat`);
+        stompClient = Stomp.over(socket);
+
+        stompClient.connect({}, (frame) => {
+            console.log('Connected: ' + frame);
+            displaySystemMessage(`You have joined room: ${roomId}`);
+
+            stompClient.subscribe(`/topic/rooms/${roomId}`, (messageOutput) => {
+                const message = JSON.parse(messageOutput.body);
+                displayMessage(message.sender, message.content);
+            });
+        }, (error) => {
+            console.error('STOMP error: ', error);
+            displaySystemMessage('Connection failed. Trying to reconnect...');
+            // Optional: Implement a simple reconnection logic here
+        });
+    }
+
+    // Disconnect from WebSocket and return to the lobby
+    function leaveRoom() {
+        if (stompClient !== null) {
+            stompClient.disconnect(() => {
+                console.log('Disconnected');
+            });
+        }
+        currentRoomId = null;
+        messagesContainer.innerHTML = ''; // Clear messages
+        chatView.classList.add('hidden');
+        lobbyView.classList.remove('hidden');
+        fetchRooms();
+    }
+
+    // Send a message via WebSocket
+    function sendMessage() {
+        const messageContent = messageInput.value.trim();
+        if (stompClient && messageContent && currentRoomId) {
+            const chatMessage = {
+                sender: username,
+                content: messageContent,
+                roomId: currentRoomId
+            };
+            stompClient.send("/app/chat.sendMessage", {}, JSON.stringify(chatMessage));
+            messageInput.value = '';
+        }
+    }
+
+    // --- UI Rendering Functions ---
+
+    // Display a regular user message
+    function displayMessage(sender, content) {
+        const messageElement = document.createElement('div');
+        messageElement.classList.add('flex', 'flex-col', 'p-3', 'rounded-lg', 'bg-gray-200', 'dark:bg-gray-700', 'text-gray-800', 'dark:text-gray-100', 'shadow-sm');
+        messageElement.innerHTML = `<span class="font-semibold text-indigo-600 dark:text-indigo-400">${sender}</span><p class="mt-1">${content}</p>`;
+        messagesContainer.appendChild(messageElement);
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    }
+
+    // Display a system message (e.g., connected/disconnected)
+    function displaySystemMessage(msg) {
+        const systemMessage = document.createElement('div');
+        systemMessage.className = 'text-center italic text-sm text-gray-500 dark:text-gray-400 mt-2';
+        systemMessage.textContent = msg;
+        messagesContainer.appendChild(systemMessage);
+        messagesContainer.scrollTop = messagesContainer.scrollHeight;
+    }
+
+    // Initial load
+    window.onload = fetchRooms;
+</script>
+</body>
+</html>

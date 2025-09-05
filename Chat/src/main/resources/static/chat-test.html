@@ -1,0 +1,251 @@
+<!--<!DOCTYPE html>-->
+<!--<html lang="en">-->
+<!--<head>-->
+<!--    <meta charset="UTF-8">-->
+<!--    <title>WebSocket Chat Test</title>-->
+<!--    <script src="https://cdn.jsdelivr.net/npm/stompjs/lib/stomp.min.js"></script>-->
+<!--    <style>-->
+<!--        /* === Global Reset === */-->
+<!--        * {-->
+<!--            margin: 0;-->
+<!--            padding: 0;-->
+<!--            box-sizing: border-box;-->
+<!--            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;-->
+<!--        }-->
+
+<!--        body {-->
+<!--            background: linear-gradient(135deg, #667eea, #764ba2);-->
+<!--            min-height: 100vh;-->
+<!--            display: flex;-->
+<!--            justify-content: center;-->
+<!--            align-items: center;-->
+<!--            color: #fff;-->
+<!--        }-->
+
+<!--        /* === Chat Container === */-->
+<!--        .chat-container {-->
+<!--            background: rgba(255, 255, 255, 0.1);-->
+<!--            backdrop-filter: blur(12px);-->
+<!--            border-radius: 16px;-->
+<!--            padding: 20px;-->
+<!--            width: 420px;-->
+<!--            box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);-->
+<!--        }-->
+
+<!--        h2 {-->
+<!--            text-align: center;-->
+<!--            margin-bottom: 15px;-->
+<!--            font-size: 1.6rem;-->
+<!--            color: #f9f9f9;-->
+<!--        }-->
+
+<!--        /* === Top Controls === */-->
+<!--        .top-controls {-->
+<!--            display: flex;-->
+<!--            gap: 8px;-->
+<!--            margin-bottom: 15px;-->
+<!--        }-->
+
+<!--        .top-controls input {-->
+<!--            flex: 1;-->
+<!--            padding: 10px;-->
+<!--            border-radius: 8px;-->
+<!--            border: none;-->
+<!--            outline: none;-->
+<!--            font-size: 0.95rem;-->
+<!--            background: rgba(255, 255, 255, 0.2);-->
+<!--            color: #fff;-->
+<!--        }-->
+
+<!--        .top-controls input::placeholder {-->
+<!--            color: rgba(255, 255, 255, 0.6);-->
+<!--        }-->
+
+<!--        .top-controls button {-->
+<!--            background: #ff6a00;-->
+<!--            border: none;-->
+<!--            border-radius: 8px;-->
+<!--            padding: 10px 15px;-->
+<!--            cursor: pointer;-->
+<!--            color: #fff;-->
+<!--            font-weight: bold;-->
+<!--            transition: 0.3s;-->
+<!--        }-->
+
+<!--        .top-controls button:hover {-->
+<!--            background: #ff4500;-->
+<!--            transform: scale(1.05);-->
+<!--        }-->
+
+<!--        /* === Message Area === */-->
+<!--        #messages {-->
+<!--            background: rgba(0, 0, 0, 0.3);-->
+<!--            border-radius: 12px;-->
+<!--            height: 300px;-->
+<!--            overflow-y: auto;-->
+<!--            padding: 10px;-->
+<!--            margin-bottom: 12px;-->
+<!--            scroll-behavior: smooth;-->
+<!--        }-->
+
+<!--        #messages::-webkit-scrollbar {-->
+<!--            width: 6px;-->
+<!--        }-->
+
+<!--        #messages::-webkit-scrollbar-thumb {-->
+<!--            background: rgba(255, 255, 255, 0.3);-->
+<!--            border-radius: 10px;-->
+<!--        }-->
+
+<!--        /* === Message Styling === */-->
+<!--        .message {-->
+<!--            margin-bottom: 10px;-->
+<!--            display: flex;-->
+<!--            flex-direction: column;-->
+<!--            max-width: 80%;-->
+<!--            padding: 8px 12px;-->
+<!--            border-radius: 12px;-->
+<!--            background: rgba(255, 255, 255, 0.2);-->
+<!--            color: #fff;-->
+<!--            word-wrap: break-word;-->
+<!--            animation: fadeIn 0.4s ease-in-out;-->
+<!--        }-->
+
+<!--        .message strong {-->
+<!--            font-weight: 600;-->
+<!--            color: #ffd700;-->
+<!--        }-->
+
+<!--        .timestamp {-->
+<!--            font-size: 0.75rem;-->
+<!--            color: rgba(255, 255, 255, 0.6);-->
+<!--            align-self: flex-end;-->
+<!--            margin-top: 3px;-->
+<!--        }-->
+
+<!--        /* === System Message === */-->
+<!--        .system-message {-->
+<!--            text-align: center;-->
+<!--            font-style: italic;-->
+<!--            font-size: 0.9rem;-->
+<!--            color: rgba(255, 255, 255, 0.7);-->
+<!--            margin: 8px 0;-->
+<!--        }-->
+
+<!--        /* === Input Section === */-->
+<!--        .input-section {-->
+<!--            display: flex;-->
+<!--            gap: 8px;-->
+<!--        }-->
+
+<!--        .input-section input {-->
+<!--            flex: 1;-->
+<!--            padding: 10px;-->
+<!--            border-radius: 8px;-->
+<!--            border: none;-->
+<!--            outline: none;-->
+<!--            background: rgba(255, 255, 255, 0.2);-->
+<!--            color: #fff;-->
+<!--            font-size: 0.95rem;-->
+<!--        }-->
+
+<!--        .input-section input::placeholder {-->
+<!--            color: rgba(255, 255, 255, 0.6);-->
+<!--        }-->
+
+<!--        .input-section button {-->
+<!--            background: #28a745;-->
+<!--            border: none;-->
+<!--            border-radius: 8px;-->
+<!--            padding: 10px 15px;-->
+<!--            cursor: pointer;-->
+<!--            color: #fff;-->
+<!--            font-weight: bold;-->
+<!--            transition: 0.3s;-->
+<!--        }-->
+
+<!--        .input-section button:hover {-->
+<!--            background: #218838;-->
+<!--            transform: scale(1.05);-->
+<!--        }-->
+
+<!--        /* === Animations === */-->
+<!--        @keyframes fadeIn {-->
+<!--            from { opacity: 0; transform: translateY(5px); }-->
+<!--            to { opacity: 1; transform: translateY(0); }-->
+<!--        }-->
+<!--    </style>-->
+<!--</head>-->
+<!--<body>-->
+<!--<div class="chat-container">-->
+<!--    <h2>WebSocket Chat</h2>-->
+<!--    <div class="top-controls">-->
+<!--        <input type="text" id="username" placeholder="Username" />-->
+<!--        <input type="text" id="roomId" placeholder="Room ID" />-->
+<!--        <button onclick="connect()">Connect</button>-->
+<!--    </div>-->
+<!--    <div id="messages"></div>-->
+<!--    <div class="input-section">-->
+<!--        <input type="text" id="message" placeholder="Type a message..." />-->
+<!--        <button onclick="sendMessage()">Send</button>-->
+<!--    </div>-->
+<!--</div>-->
+
+<!--<script>-->
+<!--    let stompClient = null;-->
+
+<!--    function connect() {-->
+<!--        const username = document.getElementById('username').value || 'Anonymous';-->
+<!--        const roomId = document.getElementById('roomId').value || 'room1';-->
+
+<!--        const socket = new WebSocket('ws://localhost:8080/chat');-->
+<!--        stompClient = Stomp.over(socket);-->
+
+<!--        stompClient.connect({}, function(frame) {-->
+<!--            console.log('Connected: ' + frame);-->
+<!--            showSystemMessage('Connected to room: ' + roomId);-->
+
+<!--            stompClient.subscribe('/topic/rooms/' + roomId, function(messageOutput) {-->
+<!--                const message = JSON.parse(messageOutput.body);-->
+<!--                showMessage(message.sender, message.content);-->
+<!--            });-->
+<!--        }, function(error) {-->
+<!--            console.error('STOMP error: ', error);-->
+<!--            showSystemMessage('Connection error: ' + error);-->
+<!--        });-->
+<!--    }-->
+
+<!--    function sendMessage() {-->
+<!--        const username = document.getElementById('username').value || 'Anonymous';-->
+<!--        const roomId = document.getElementById('roomId').value || 'room1';-->
+<!--        const content = document.getElementById('message').value;-->
+<!--        if (stompClient && content.trim() !== '') {-->
+<!--            stompClient.send("/app/chat.sendMessage", {}, JSON.stringify({-->
+<!--                sender: username,-->
+<!--                content: content,-->
+<!--                roomId: roomId-->
+<!--            }));-->
+<!--            document.getElementById('message').value = '';-->
+<!--        }-->
+<!--    }-->
+
+<!--    function showMessage(sender, content) {-->
+<!--        const messagesDiv = document.getElementById('messages');-->
+<!--        const timestamp = new Date().toLocaleTimeString();-->
+<!--        messagesDiv.innerHTML += `-->
+<!--            <div class="message">-->
+<!--                <strong>${sender}</strong>-->
+<!--                <span>${content}</span>-->
+<!--                <span class="timestamp">${timestamp}</span>-->
+<!--            </div>`;-->
+<!--        messagesDiv.scrollTop = messagesDiv.scrollHeight;-->
+<!--    }-->
+
+<!--    function showSystemMessage(msg) {-->
+<!--        const messagesDiv = document.getElementById('messages');-->
+<!--        messagesDiv.innerHTML += `<div class="system-message">${msg}</div>`;-->
+<!--        messagesDiv.scrollTop = messagesDiv.scrollHeight;-->
+<!--    }-->
+<!--</script>-->
+<!--</body>-->
+<!--</html>-->
